@@ -1,0 +1,1789 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>動物大冒險：棒棒糖挑戰賽 🍭</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            touch-action: manipulation;
+        }
+        /* 遊戲按鈕動態效果 */
+        .btn-bounce {
+            transition: all 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+            box-shadow: 0 6px 0 rgba(0, 0, 0, 0.18);
+        }
+        .btn-bounce:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 rgba(0, 0, 0, 0.18);
+        }
+        .btn-bounce:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0, 0, 0, 0.18);
+        }
+        /* 角色卡片選中特效 */
+        .char-card {
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .char-card.selected {
+            border-color: #f59e0b;
+            background-color: #fffbeb;
+            transform: scale(1.06);
+            box-shadow: 0 10px 20px -5px rgba(245, 158, 11, 0.4);
+        }
+        /* 升級提示動畫 */
+        @keyframes popBanner {
+            0% { transform: translate(-50%, -30%) scale(0.5); opacity: 0; }
+            20% { transform: translate(-50%, 0%) scale(1.1); opacity: 1; }
+            30% { transform: translate(-50%, 0%) scale(1); opacity: 1; }
+            80% { transform: translate(-50%, 0%) scale(1); opacity: 1; }
+            100% { transform: translate(-50%, -20%) scale(0.9); opacity: 0; }
+        }
+        .level-up-anim {
+            animation: popBanner 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        /* 震動特效 */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-10px); }
+            40% { transform: translateX(10px); }
+            60% { transform: translateX(-8px); }
+            80% { transform: translateX(8px); }
+        }
+        .shake-effect {
+            animation: shake 0.4s ease-in-out;
+        }
+        /* 飄浮動畫 */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .float-anim {
+            animation: float 2.5s ease-in-out infinite;
+        }
+        /* 自訂捲軸樣式 */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 9999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex items-center justify-center p-2 sm:p-4">
+
+    <!-- 主遊戲容器 -->
+    <div id="game-wrapper" class="relative w-full max-w-4xl h-[90vh] max-h-[650px] min-h-[460px] bg-sky-200 rounded-3xl shadow-2xl overflow-hidden border-4 border-white flex flex-col">
+        
+        <!-- 遊戲畫布 (Canvas) -->
+        <canvas id="gameCanvas" class="w-full h-full block cursor-pointer"></canvas>
+
+        <!-- 頂部狀態資訊列 (HUD) -->
+        <div id="hud" class="hidden absolute top-0 left-0 right-0 p-3 sm:p-5 flex justify-between items-center pointer-events-none z-10">
+            <!-- 左側：玩家名稱、角色與關卡 -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <div class="bg-white/90 backdrop-blur-sm px-3 py-1.5 sm:px-4 sm:py-2 rounded-2xl shadow-md border-2 border-amber-200 flex items-center gap-2">
+                    <span id="hud-animal-icon" class="text-xl sm:text-2xl">🐱</span>
+                    <span id="hud-player-name" class="font-black text-gray-800 text-sm sm:text-base max-w-[90px] sm:max-w-[140px] truncate">玩家</span>
+                </div>
+                <div class="bg-gradient-to-r from-indigo-500 to-purple-500 text-white px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-2xl shadow-md border-2 border-white/50 font-black text-sm sm:text-lg tracking-wide">
+                    第 <span id="hud-level" class="text-yellow-300 text-lg sm:text-xl">1</span> / 5 關
+                </div>
+            </div>
+
+            <!-- 右側：分數與音效開關 -->
+            <div class="flex items-center gap-2 sm:gap-3 pointer-events-auto">
+                <div class="bg-white/90 backdrop-blur-sm px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-2xl shadow-md border-2 border-emerald-200 flex items-center gap-2">
+                    <span class="text-xs sm:text-sm font-bold text-gray-500">分數</span>
+                    <span id="hud-score" class="font-black text-emerald-600 text-lg sm:text-2xl tabular-nums">0</span>
+                    <span class="text-xs text-gray-400 font-bold">/ 500</span>
+                </div>
+                <button id="soundToggleBtn" title="切換音效" class="bg-white/90 hover:bg-white text-gray-700 w-10 h-10 sm:w-11 sm:h-11 rounded-2xl shadow-md border-2 border-gray-200 flex items-center justify-center text-lg sm:text-xl transition active:scale-95 cursor-pointer">
+                    🔊
+                </button>
+            </div>
+        </div>
+
+        <!-- 升級提示橫幅 -->
+        <div id="level-banner" class="hidden absolute top-20 sm:top-24 left-1/2 transform -translate-x-1/2 z-20 pointer-events-none text-center w-full px-4">
+            <div class="inline-block bg-gradient-to-r from-amber-400 via-orange-500 to-red-500 text-white font-black text-xl sm:text-3xl px-6 py-3 rounded-3xl shadow-xl border-4 border-white">
+                <span id="banner-text">🔥 進入第 2 關！小心空中飛行物！</span>
+            </div>
+        </div>
+
+        <!-- 底部操作提示 -->
+        <div id="controls-hint" class="hidden absolute bottom-3 left-1/2 transform -translate-x-1/2 bg-black/45 text-white text-xs sm:text-sm px-4 py-1.5 rounded-full backdrop-blur-sm pointer-events-none font-medium whitespace-nowrap">
+            按 <kbd class="bg-white/20 px-1.5 py-0.5 rounded font-bold">空白鍵</kbd> 或 <span class="font-bold">點擊螢幕</span> 跳躍（短按小跳／長按大跳）！
+        </div>
+
+        <!-- ==================== 1. 開頭畫面：玩家登入與角色選擇 ==================== -->
+        <div id="start-screen" class="absolute inset-0 bg-white/88 backdrop-blur-md z-30 flex flex-col items-center justify-between p-4 sm:p-6 overflow-y-auto custom-scrollbar">
+            <!-- 標題區 -->
+            <div class="text-center">
+                <div class="inline-flex items-center gap-2 bg-amber-100 text-amber-800 font-bold text-xs sm:text-sm px-3 py-1 rounded-full mb-1 border border-amber-300">
+                    <span>🏆 5大關卡・空中飛行物來襲</span>
+                    <button type="button" id="openStartLeaderboardBtn" class="bg-amber-500 hover:bg-amber-600 text-white px-2.5 py-0.5 rounded-full text-xs font-black transition cursor-pointer shadow-sm">
+                        📊 查看英雄榜
+                    </button>
+                </div>
+                <h1 class="text-2xl sm:text-4xl font-black text-gray-800 tracking-tight drop-shadow-sm">
+                    動物大冒險：<span class="text-pink-500">棒棒糖挑戰賽 🍭</span>
+                </h1>
+            </div>
+
+            <!-- 玩家名字登入輸入框 -->
+            <div class="w-full max-w-md bg-amber-50/90 border-2 border-amber-200 rounded-2xl p-3 sm:p-4 my-1.5 shadow-sm">
+                <label for="playerNameInput" class="block text-xs sm:text-sm font-black text-gray-700 mb-1.5">
+                    ✏️ 請輸入挑戰者名字 <span class="text-red-500">*</span>
+                </label>
+                <div class="relative flex items-center">
+                    <input
+                        type="text"
+                        id="playerNameInput"
+                        maxlength="12"
+                        placeholder="輸入你的名字或暱稱（最多12字）..."
+                        class="w-full px-4 py-2.5 rounded-xl border-2 border-amber-300 focus:border-pink-500 focus:outline-none font-bold text-gray-800 bg-white text-sm sm:text-base transition"
+                    />
+                    <span class="absolute right-3 text-lg pointer-events-none">🪪</span>
+                </div>
+                <p id="name-error-msg" class="hidden text-red-600 text-xs font-black mt-1.5 flex items-center gap-1">
+                    ⚠️ 請先填寫你的名字再開始挑戰喔！
+                </p>
+            </div>
+
+            <!-- 4隻動物選擇卡片 -->
+            <div class="w-full max-w-2xl my-1">
+                <div class="text-center text-xs sm:text-sm font-bold text-gray-600 mb-2">
+                    選擇你的出戰夥伴：
+                </div>
+                <div class="grid grid-cols-4 gap-2 sm:gap-4">
+                    <!-- 貓 -->
+                    <button type="button" data-animal="cat" class="char-card selected bg-white border-4 border-gray-200 rounded-2xl p-2 sm:p-3 flex flex-col items-center cursor-pointer focus:outline-none">
+                        <canvas id="preview-cat" width="80" height="80" class="w-12 h-12 sm:w-16 sm:h-16 mb-1"></canvas>
+                        <span class="font-black text-gray-800 text-sm sm:text-base">貓 🐱</span>
+                        <span class="text-[11px] text-gray-500 font-medium hidden sm:inline">靈巧敏捷</span>
+                    </button>
+                    <!-- 狗 -->
+                    <button type="button" data-animal="dog" class="char-card bg-white border-4 border-gray-200 rounded-2xl p-2 sm:p-3 flex flex-col items-center cursor-pointer focus:outline-none">
+                        <canvas id="preview-dog" width="80" height="80" class="w-12 h-12 sm:w-16 sm:h-16 mb-1"></canvas>
+                        <span class="font-black text-gray-800 text-sm sm:text-base">狗 🐶</span>
+                        <span class="text-[11px] text-gray-500 font-medium hidden sm:inline">活力滿滿</span>
+                    </button>
+                    <!-- 鳥 -->
+                    <button type="button" data-animal="bird" class="char-card bg-white border-4 border-gray-200 rounded-2xl p-2 sm:p-3 flex flex-col items-center cursor-pointer focus:outline-none">
+                        <canvas id="preview-bird" width="80" height="80" class="w-12 h-12 sm:w-16 sm:h-16 mb-1"></canvas>
+                        <span class="font-black text-gray-800 text-sm sm:text-base">鳥 🐦</span>
+                        <span class="text-[11px] text-gray-500 font-medium hidden sm:inline">輕盈飛躍</span>
+                    </button>
+                    <!-- 雞 -->
+                    <button type="button" data-animal="chicken" class="char-card bg-white border-4 border-gray-200 rounded-2xl p-2 sm:p-3 flex flex-col items-center cursor-pointer focus:outline-none">
+                        <canvas id="preview-chicken" width="80" height="80" class="w-12 h-12 sm:w-16 sm:h-16 mb-1"></canvas>
+                        <span class="font-black text-gray-800 text-sm sm:text-base">雞 🐔</span>
+                        <span class="text-[11px] text-gray-500 font-medium hidden sm:inline">衝刺冠軍</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 當前選擇狀態 & 開始按鈕 -->
+            <div class="flex flex-col items-center gap-2 w-full mt-1">
+                <button id="startBtn" class="btn-bounce bg-gradient-to-r from-emerald-400 to-teal-500 hover:from-emerald-500 hover:to-teal-600 text-white font-black text-lg sm:text-2xl px-10 py-3 rounded-2xl border-2 border-white cursor-pointer">
+                    🚀 登入並開始挑戰！
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== 首頁英雄榜彈窗 ==================== -->
+        <div id="start-leaderboard-modal" class="hidden absolute inset-0 bg-slate-900/75 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+            <div class="bg-white rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-2xl border-4 border-amber-400 flex flex-col max-h-[88%]">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="text-xl sm:text-2xl font-black text-gray-800 flex items-center gap-2">
+                        🏆 通關英雄榜・即時排名
+                    </h3>
+                    <button type="button" id="closeStartLeaderboardBtn" class="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-600 font-black flex items-center justify-center cursor-pointer">
+                        ✕
+                    </button>
+                </div>
+                <div id="start-leaderboard-list" class="flex-1 overflow-y-auto custom-scrollbar space-y-2 pr-1">
+                    <!-- 動態生成排名 -->
+                </div>
+                <button type="button" id="closeStartLeaderboardBottomBtn" class="mt-4 w-full btn-bounce bg-amber-400 hover:bg-amber-500 text-amber-950 font-black py-2.5 rounded-2xl cursor-pointer">
+                    返回登入畫面
+                </button>
+            </div>
+        </div>
+
+        <!-- ==================== 2. 死亡失敗畫面（含排行榜） ==================== -->
+        <div id="gameover-screen" class="hidden absolute inset-0 bg-slate-900/80 backdrop-blur-sm z-30 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+            <div class="bg-white rounded-3xl p-4 sm:p-6 max-w-lg w-full shadow-2xl border-4 border-red-400 flex flex-col max-h-[95%]">
+                <div class="text-center">
+                    <div class="text-4xl sm:text-5xl mb-1 animate-bounce">💀</div>
+                    <h2 class="text-2xl sm:text-3xl font-black text-red-600 tracking-wider">
+                        死亡！
+                    </h2>
+                    <p class="text-gray-600 font-bold text-xs sm:text-sm mt-0.5">
+                        <span id="death-player-name" class="text-gray-900 font-black">玩家</span> 不小心撞到障礙物了！
+                    </p>
+                </div>
+
+                <!-- 本局結算數據框 -->
+                <div class="bg-red-50/70 rounded-2xl p-2.5 sm:p-3 my-3 border border-red-200 grid grid-cols-2 gap-2.5 text-center">
+                    <div class="bg-white p-2 rounded-xl shadow-sm">
+                        <div class="text-[11px] text-gray-400 font-bold">本局得分</div>
+                        <div id="death-score" class="text-xl sm:text-2xl font-black text-emerald-600">0</div>
+                    </div>
+                    <div class="bg-white p-2 rounded-xl shadow-sm">
+                        <div class="text-[11px] text-gray-400 font-bold">抵達關卡</div>
+                        <div class="text-xl sm:text-2xl font-black text-indigo-600">第 <span id="death-level">1</span> 關</div>
+                    </div>
+                </div>
+
+                <!-- 排行榜區塊 -->
+                <div class="flex-1 min-h-[140px] flex flex-col overflow-hidden mb-3">
+                    <div class="flex justify-between items-center mb-1.5 px-1">
+                        <span class="text-xs sm:text-sm font-black text-gray-700">🏅 挑戰者排行榜</span>
+                        <span class="text-[11px] text-gray-400 font-bold">已自動儲存紀錄</span>
+                    </div>
+                    <div id="death-leaderboard-list" class="flex-1 overflow-y-auto custom-scrollbar space-y-1.5 bg-slate-50 p-2 rounded-2xl border border-slate-200">
+                        <!-- 動態生成排名 -->
+                    </div>
+                </div>
+
+                <!-- 按鈕區 -->
+                <div class="flex gap-2.5 justify-center">
+                    <button id="retryBtn" class="btn-bounce flex-1 bg-gradient-to-r from-amber-400 to-orange-500 text-white font-black text-base sm:text-lg py-2.5 px-4 rounded-2xl cursor-pointer">
+                        🔄 再挑戰一次
+                    </button>
+                    <button id="changeCharDeathBtn" class="btn-bounce bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold text-sm sm:text-base py-2.5 px-4 rounded-2xl border border-gray-300 cursor-pointer">
+                        ✏️ 換名字/動物
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== 3. 通關勝利畫面（含排行榜） ==================== -->
+        <div id="victory-screen" class="hidden absolute inset-0 bg-amber-900/70 backdrop-blur-sm z-30 flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+            <div class="bg-gradient-to-b from-yellow-50 to-white rounded-3xl p-4 sm:p-6 max-w-lg w-full shadow-2xl border-4 border-yellow-400 flex flex-col max-h-[95%]">
+                <div class="text-center">
+                    <div class="text-4xl sm:text-5xl mb-1 float-anim">🏆🍭🎉</div>
+                    <div class="inline-block bg-yellow-400 text-yellow-950 font-black text-xs px-3 py-0.5 rounded-full mb-1.5 shadow-sm">
+                        完美通關・500 分達成！
+                    </div>
+                    
+                    <!-- 通關領獎訊息 -->
+                    <h2 class="text-lg sm:text-2xl font-black text-pink-600 leading-snug my-1.5 drop-shadow-sm bg-pink-50 p-3 rounded-2xl border-2 border-pink-200">
+                        🎉 恭喜 <span id="victory-player-name" class="underline decoration-amber-400">玩家</span> 通關！<br class="sm:hidden">請找本人領取一枝棒棒糖 🍭
+                    </h2>
+                </div>
+
+                <!-- 排行榜區塊 -->
+                <div class="flex-1 min-h-[150px] flex flex-col overflow-hidden my-2.5">
+                    <div class="flex justify-between items-center mb-1.5 px-1">
+                        <span class="text-xs sm:text-sm font-black text-amber-800">👑 通關英雄排行榜</span>
+                        <span class="text-[11px] text-emerald-600 font-bold">✓ 通關紀錄已登錄</span>
+                    </div>
+                    <div id="victory-leaderboard-list" class="flex-1 overflow-y-auto custom-scrollbar space-y-1.5 bg-amber-50/60 p-2 rounded-2xl border border-amber-200">
+                        <!-- 動態生成排名 -->
+                    </div>
+                </div>
+
+                <div class="flex gap-2.5 justify-center mt-1">
+                    <button id="playAgainBtn" class="btn-bounce flex-1 bg-gradient-to-r from-pink-500 to-rose-500 text-white font-black text-base sm:text-lg py-2.5 px-5 rounded-2xl cursor-pointer">
+                        🎮 再玩一次
+                    </button>
+                    <button id="changeCharWinBtn" class="btn-bounce bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold text-sm sm:text-base py-2.5 px-4 rounded-2xl border border-amber-300 cursor-pointer">
+                        ✏️ 換名字/動物
+                    </button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. 音效合成器 (Web Audio API - 無需外部音效檔案)
+         * ============================================================================
+         */
+        class SoundFX {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) {
+                        this.ctx = new AudioContext();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            toggleMute() {
+                this.muted = !this.muted;
+                return this.muted;
+            }
+
+            playJump() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(280, now);
+                osc.frequency.exponentialRampToValueAtTime(620, now + 0.16);
+
+                gain.gain.setValueAtTime(0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.16);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.16);
+            }
+
+            playScore() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(880, now);
+                osc.frequency.setValueAtTime(1174.66, now + 0.06); // D6
+
+                gain.gain.setValueAtTime(0.18, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.18);
+            }
+
+            playLevelUp() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+                notes.forEach((freq, idx) => {
+                    const now = this.ctx.currentTime + idx * 0.08;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(freq, now);
+
+                    gain.gain.setValueAtTime(0.14, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.18);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.18);
+                });
+            }
+
+            playCrash() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.exponentialRampToValueAtTime(45, now + 0.35);
+
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.35);
+            }
+
+            playVictory() {
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+                const melody = [
+                    { f: 523.25, t: 0, d: 0.12 },
+                    { f: 659.25, t: 0.12, d: 0.12 },
+                    { f: 783.99, t: 0.24, d: 0.12 },
+                    { f: 1046.50, t: 0.36, d: 0.25 },
+                    { f: 783.99, t: 0.62, d: 0.12 },
+                    { f: 1046.50, t: 0.76, d: 0.45 }
+                ];
+                melody.forEach(n => {
+                    const now = this.ctx.currentTime + n.t;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(n.f, now);
+
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + n.d);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + n.d);
+                });
+            }
+        }
+
+        const sound = new SoundFX();
+
+        /**
+         * ============================================================================
+         * 2. 遊戲全域設定與狀態管理
+         * ============================================================================
+         */
+        const ANIMALS = {
+            cat: { name: '貓 🐱', icon: '🐱', label: '小貓咪', color: '#fb923c' },
+            dog: { name: '狗 🐶', icon: '🐶', label: '小狗狗', color: '#a16207' },
+            bird: { name: '鳥 🐦', icon: '🐦', label: '小藍鳥', color: '#38bdf8' },
+            chicken: { name: '雞 🐔', icon: '🐔', label: '小公雞', color: '#fef08a' }
+        };
+
+        // 5個關卡的參數設定：速度、障礙物生成間隔、空中飛行物出現機率
+        const LEVEL_CONFIG = {
+            1: { speed: 340, minSpawn: 1250, maxSpawn: 1850, flyingChance: 0.0,  skyTop: '#7dd3fc', skyBottom: '#e0f2fe', banner: '🚀 第 1 關開始！閃避地面障礙物！' },
+            2: { speed: 415, minSpawn: 1080, maxSpawn: 1620, flyingChance: 0.35, skyTop: '#60a5fa', skyBottom: '#dbeafe', banner: '🔥 第 2 關！小心空中飛行物出現！' },
+            3: { speed: 495, minSpawn: 920,  maxSpawn: 1400, flyingChance: 0.45, skyTop: '#818cf8', skyBottom: '#e0e7ff', banner: '⚡ 第 3 關！速度加快、飛行物變多了！' },
+            4: { speed: 580, minSpawn: 800,  maxSpawn: 1220, flyingChance: 0.52, skyTop: '#f472b6', skyBottom: '#fce7f3', banner: '🌪️ 第 4 關！注意高空與低空飛行物！' },
+            5: { speed: 675, minSpawn: 700,  maxSpawn: 1060, flyingChance: 0.60, skyTop: '#fb923c', skyBottom: '#ffedd5', banner: '👑 最終第 5 關！撐過就領棒棒糖！' }
+        };
+
+        const STORAGE_KEY = 'animal_lollipop_leaderboard_v1';
+        const LAST_PLAYER_KEY = 'animal_lollipop_last_player';
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const wrapper = document.getElementById('game-wrapper');
+
+        // 遊戲狀態
+        let gameState = 'START'; // 'START', 'PLAYING', 'GAMEOVER', 'VICTORY'
+        let playerName = '';
+        let selectedAnimal = 'cat';
+        let score = 0;
+        let currentLevel = 1;
+        let lastTime = 0;
+        let animTimer = 0;
+        let groundOffset = 0;
+        let nextSpawnTimer = 0;
+
+        // 物理與畫面尺寸變數
+        let width = 800;
+        let height = 500;
+        let groundY = 410;
+
+        // 玩家物件（支援短按小跳與長按大跳）
+        const player = {
+            x: 90,
+            y: 0,
+            width: 50,
+            height: 50,
+            vy: 0,
+            gravity: 2350,
+            jumpForce: -835,
+            isGrounded: true,
+            isJumpHeld: false
+        };
+
+        // 場上動態物件陣列
+        let obstacles = [];
+        let clouds = [];
+        let hills = [];
+        let particles = [];
+
+        /**
+         * ============================================================================
+         * 2.5 排行榜與通關紀錄系統 (localStorage 持久化儲存)
+         * ============================================================================
+         */
+        function getLeaderboard() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                return raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveRecord(name, animal, finalScore, levelReached, isCleared) {
+            const list = getLeaderboard();
+            const nowStr = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+            const existingIndex = list.findIndex(item => item.name === name);
+
+            if (existingIndex !== -1) {
+                const prev = list[existingIndex];
+                // 保留該玩家最佳成績：已通關優先 -> 分數較高優先 -> 關卡較高優先
+                const isBetter =
+                    (isCleared && !prev.cleared) ||
+                    (isCleared === prev.cleared && finalScore > prev.score) ||
+                    (isCleared === prev.cleared && finalScore === prev.score && levelReached >= prev.level);
+
+                if (isBetter) {
+                    list[existingIndex] = {
+                        name,
+                        animal,
+                        score: finalScore,
+                        level: levelReached,
+                        cleared: isCleared,
+                        time: nowStr,
+                        updatedAt: Date.now()
+                    };
+                } else {
+                    // 即使分數沒破紀錄，也更新遊玩動物與時間標記以便高亮顯示
+                    prev.updatedAt = Date.now();
+                }
+            } else {
+                list.push({
+                    name,
+                    animal,
+                    score: finalScore,
+                    level: levelReached,
+                    cleared: isCleared,
+                    time: nowStr,
+                    updatedAt: Date.now()
+                });
+            }
+
+            // 排序規則：1. 已通關優先 2. 分數高到低 3. 抵達關卡高到低 4. 較早達成者優先
+            list.sort((a, b) => {
+                if (a.cleared !== b.cleared) return a.cleared ? -1 : 1;
+                if (b.score !== a.score) return b.score - a.score;
+                if (b.level !== a.level) return b.level - a.level;
+                return (a.updatedAt || 0) - (b.updatedAt || 0);
+            });
+
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+            } catch (e) {
+                // 忽略無痕模式儲存限制
+            }
+            return list;
+        }
+
+        function renderLeaderboard(containerId, highlightName = '') {
+            const container = document.getElementById(containerId);
+            if (!container) return;
+            const list = getLeaderboard();
+
+            if (list.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-6 text-gray-400 text-xs sm:text-sm font-bold">
+                        目前還沒有挑戰紀錄，快來成為第一位奪得棒棒糖的勇者吧！🍭
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = list.map((item, idx) => {
+                const rank = idx + 1;
+                let rankBadge = `<span class="w-6 h-6 rounded-full bg-gray-200 text-gray-700 font-black text-xs flex items-center justify-center">${rank}</span>`;
+                if (rank === 1) rankBadge = `<span class="text-lg sm:text-xl" title="第1名">🥇</span>`;
+                else if (rank === 2) rankBadge = `<span class="text-lg sm:text-xl" title="第2名">🥈</span>`;
+                else if (rank === 3) rankBadge = `<span class="text-lg sm:text-xl" title="第3名">🥉</span>`;
+
+                const animalIcon = ANIMALS[item.animal]?.icon || '🐾';
+                const isCurrent = highlightName && item.name === highlightName;
+                const rowStyle = isCurrent
+                    ? 'bg-amber-100/90 border-amber-400 ring-2 ring-amber-300'
+                    : 'bg-white border-gray-100';
+
+                const statusBadge = item.cleared
+                    ? `<span class="bg-gradient-to-r from-pink-500 to-amber-500 text-white text-[10px] sm:text-xs font-black px-2 py-0.5 rounded-full shadow-sm whitespace-nowrap">🍭 已通關</span>`
+                    : `<span class="bg-slate-100 text-slate-600 text-[10px] sm:text-xs font-bold px-2 py-0.5 rounded-full whitespace-nowrap">第 ${item.level} 關</span>`;
+
+                return `
+                    <div class="flex items-center justify-between px-2.5 py-2 rounded-xl border ${rowStyle} shadow-xs transition">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <div class="w-6 flex justify-center shrink-0">${rankBadge}</div>
+                            <span class="text-lg sm:text-xl shrink-0">${animalIcon}</span>
+                            <div class="truncate">
+                                <span class="font-black text-gray-800 text-xs sm:text-sm">${escapeHTML(item.name)}</span>
+                                ${isCurrent ? '<span class="ml-1 text-[10px] bg-amber-500 text-white px-1.5 py-0.2 rounded font-bold">你</span>' : ''}
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            ${statusBadge}
+                            <span class="font-black text-emerald-600 text-xs sm:text-sm w-12 text-right tabular-nums">${item.score}分</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+            const legSwing = isJumping ? 6 : Math.sin(animPhase * 16) * 7;
+
+            if (type === 'cat') {
+                // --- 可愛橘貓 ---
+                // 尾巴
+                targetCtx.strokeStyle = '#ea580c';
+                targetCtx.lineWidth = 6;
+                targetCtx.lineCap = 'round';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-16, 8);
+                targetCtx.quadraticCurveTo(-28, -4 + Math.sin(animPhase * 10) * 6, -24, -14);
+                targetCtx.stroke();
+
+                // 腳
+                targetCtx.fillStyle = '#c2410c';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-12 - legSwing * 0.6, 14, 8, 12, 4);
+                targetCtx.roundRect(6 + legSwing * 0.6, 14, 8, 12, 4);
+                targetCtx.fill();
+
+                // 身體與頭
+                targetCtx.fillStyle = '#fb923c';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-18, -14, 36, 32, 14);
+                targetCtx.fill();
+
+                // 虎斑條紋
+                targetCtx.fillStyle = '#ea580c';
+                targetCtx.fillRect(-10, -14, 4, 7);
+                targetCtx.fillRect(0, -14, 4, 8);
+                targetCtx.fillRect(10, -14, 4, 7);
+
+                // 貓耳朵
+                targetCtx.fillStyle = '#fb923c';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-16, -10);
+                targetCtx.lineTo(-18, -26);
+                targetCtx.lineTo(-4, -14);
+                targetCtx.moveTo(4, -14);
+                targetCtx.lineTo(16, -26);
+                targetCtx.lineTo(18, -10);
+                targetCtx.fill();
+
+                // 內耳粉紅
+                targetCtx.fillStyle = '#fda4af';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-14, -12);
+                targetCtx.lineTo(-15, -21);
+                targetCtx.lineTo(-7, -14);
+                targetCtx.moveTo(7, -14);
+                targetCtx.lineTo(14, -21);
+                targetCtx.lineTo(15, -12);
+                targetCtx.fill();
+
+                // 臉部表情
+                drawFace(targetCtx, 6, -2, isDead, '#be123c');
+
+                // 鬍鬚
+                targetCtx.strokeStyle = '#7c2d12';
+                targetCtx.lineWidth = 1.5;
+                targetCtx.beginPath();
+                targetCtx.moveTo(16, 0); targetCtx.lineTo(25, -2);
+                targetCtx.moveTo(16, 4); targetCtx.lineTo(25, 5);
+                targetCtx.stroke();
+
+            } else if (type === 'dog') {
+                // --- 可愛小黃狗 ---
+                // 搖尾巴
+                targetCtx.strokeStyle = '#92400e';
+                targetCtx.lineWidth = 6;
+                targetCtx.lineCap = 'round';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-17, 6);
+                targetCtx.lineTo(-26, -4 + Math.cos(animPhase * 20) * 5);
+                targetCtx.stroke();
+
+                // 腳
+                targetCtx.fillStyle = '#78350f';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-12 - legSwing * 0.6, 14, 9, 12, 4);
+                targetCtx.roundRect(6 + legSwing * 0.6, 14, 9, 12, 4);
+                targetCtx.fill();
+
+                // 身體與頭
+                targetCtx.fillStyle = '#d97706';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-18, -15, 37, 33, 13);
+                targetCtx.fill();
+
+                // 奶油色肚皮/口鼻
+                targetCtx.fillStyle = '#fef3c7';
+                targetCtx.beginPath();
+                targetCtx.ellipse(12, 4, 10, 8, 0, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                // 垂耳朵
+                targetCtx.fillStyle = '#78350f';
+                targetCtx.beginPath();
+                targetCtx.roundRect(-14, -12, 11, 20, 5);
+                targetCtx.fill();
+
+                // 紅項圈
+                targetCtx.fillStyle = '#ef4444';
+                targetCtx.fillRect(-14, 11, 28, 5);
+
+                // 臉部與大黑鼻
+                drawFace(targetCtx, 8, -4, isDead, '#1f2937');
+                targetCtx.fillStyle = '#111827';
+                targetCtx.beginPath();
+                targetCtx.arc(19, 2, 3.5, 0, Math.PI * 2);
+                targetCtx.fill();
+
+            } else if (type === 'bird') {
+                // --- 可愛小藍鳥 ---
+                // 尾羽
+                targetCtx.fillStyle = '#0284c7';
+                targetCtx.beginPath();
+                targetCtx.moveTo(-16, 2);
+                targetCtx.lineTo(-27, -5);
+                targetCtx.lineTo(-25, 8);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                // 細細的鳥腳
+                targetCtx.strokeStyle = '#f97316';
+                targetCtx.lineWidth = 3;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-4, 15); targetCtx.lineTo(-4 - legSwing * 0.5, 25);
+                targetCtx.moveTo(5, 15); targetCtx.lineTo(5 + legSwing * 0.5, 25);
+                targetCtx.stroke();
+
+                // 圓滾滾身體
+                targetCtx.fillStyle = '#38bdf8';
+                targetCtx.beginPath();
+                targetCtx.arc(0, 0, 20, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                // 頭頂呆毛
+                targetCtx.fillStyle = '#0284c7';
+                targetCtx.beginPath();
+                targetCtx.ellipse(-2, -21, 4, 7, -0.3, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                // 淺藍肚子
+                targetCtx.fillStyle = '#e0f2fe';
+                targetCtx.beginPath();
+                targetCtx.arc(4, 6, 12, 0, Math.PI);
+                targetCtx.fill();
+
+                // 拍動的翅膀
+                const flapY = isJumping ? -8 : Math.sin(animPhase * 22) * 6;
+                targetCtx.fillStyle = '#0ea5e9';
+                targetCtx.beginPath();
+                targetCtx.ellipse(-4, 2 + flapY * 0.5, 11, 7, -0.2, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                // 黃色小嘴巴
+                targetCtx.fillStyle = '#facc15';
+                targetCtx.beginPath();
+                targetCtx.moveTo(18, -3);
+                targetCtx.lineTo(28, 1);
+                targetCtx.lineTo(18, 5);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                // 眼睛
+                drawFace(targetCtx, 9, -5, isDead, '#f43f5e');
+
+            } else if (type === 'chicken') {
+                // --- 可愛小白雞 ---
+                // 橘色雞爪
+                targetCtx.strokeStyle = '#f97316';
+                targetCtx.lineWidth = 3.5;
+                targetCtx.beginPath();
+                targetCtx.moveTo(-5, 15); targetCtx.lineTo(-5 - legSwing * 0.6, 25);
+                targetCtx.moveTo(5, 15); targetCtx.lineTo(5 + legSwing * 0.6, 25);
+                targetCtx.stroke();
+
+                // 白色胖身體
+                targetCtx.fillStyle = '#ffffff';
+                targetCtx.strokeStyle = '#e2e8f0';
+                targetCtx.lineWidth = 2;
+                targetCtx.beginPath();
+                targetCtx.roundRect(-18, -14, 36, 31, 15);
+                targetCtx.fill();
+                targetCtx.stroke();
+
+                // 頭頂紅雞冠
+                targetCtx.fillStyle = '#ef4444';
+                targetCtx.beginPath();
+                targetCtx.arc(-4, -17, 5, 0, Math.PI * 2);
+                targetCtx.arc(2, -19, 6, 0, Math.PI * 2);
+                targetCtx.arc(8, -16, 4.5, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                // 紅肉垂 (下巴)
+                targetCtx.fillStyle = '#ef4444';
+                targetCtx.beginPath();
+                targetCtx.arc(17, 6, 4, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                // 黃色尖嘴巴
+                targetCtx.fillStyle = '#f59e0b';
+                targetCtx.beginPath();
+                targetCtx.moveTo(17, -3);
+                targetCtx.lineTo(27, 1);
+                targetCtx.lineTo(17, 5);
+                targetCtx.closePath();
+                targetCtx.fill();
+
+                // 小翅膀
+                const wingFlap = isJumping ? -5 : Math.sin(animPhase * 20) * 4;
+                targetCtx.fillStyle = '#fef08a';
+                targetCtx.beginPath();
+                targetCtx.ellipse(-3, 3 + wingFlap * 0.4, 10, 7, 0.2, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                // 眼睛
+                drawFace(targetCtx, 9, -5, isDead, '#fb7185');
+            }
+
+            targetCtx.restore();
+        }
+
+        // 共用眼睛與腮紅繪製
+        function drawFace(targetCtx, eyeX, eyeY, isDead, blushColor) {
+            if (isDead) {
+                // 死亡 XX 眼
+                targetCtx.strokeStyle = '#1e293b';
+                targetCtx.lineWidth = 2.5;
+                targetCtx.beginPath();
+                targetCtx.moveTo(eyeX - 3, eyeY - 3);
+                targetCtx.lineTo(eyeX + 3, eyeY + 3);
+                targetCtx.moveTo(eyeX + 3, eyeY - 3);
+                targetCtx.lineTo(eyeX - 3, eyeY + 3);
+                targetCtx.stroke();
+            } else {
+                // 水汪汪大眼
+                targetCtx.fillStyle = '#1e293b';
+                targetCtx.beginPath();
+                targetCtx.arc(eyeX, eyeY, 3.5, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                // 眼神高光
+                targetCtx.fillStyle = '#ffffff';
+                targetCtx.beginPath();
+                targetCtx.arc(eyeX + 1.2, eyeY - 1.2, 1.3, 0, Math.PI * 2);
+                targetCtx.fill();
+
+                // 可愛腮紅
+                targetCtx.fillStyle = blushColor;
+                targetCtx.globalAlpha = 0.45;
+                targetCtx.beginPath();
+                targetCtx.ellipse(eyeX - 2, eyeY + 6, 4, 2.5, 0, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.globalAlpha = 1.0;
+            }
+        }
+
+        // 繪製選角卡片上的靜態預覽圖
+        function renderCharacterPreviews() {
+            ['cat', 'dog', 'bird', 'chicken'].forEach(type => {
+                const pCanvas = document.getElementById(`preview-${type}`);
+                if (pCanvas) {
+                    const pCtx = pCanvas.getContext('2d');
+                    pCtx.clearRect(0, 0, pCanvas.width, pCanvas.height);
+                    drawAnimal(pCtx, type, 14, 16, 52, 52, 0.2, false, false);
+                }
+            });
+        }
+
+        /**
+         * ============================================================================
+         * 4. 障礙物生成與繪製（含地面障礙物 + 關卡中間空中飛行物）
+         * ============================================================================
+         */
+        function spawnObstacle() {
+            const cfg = LEVEL_CONFIG[currentLevel] || LEVEL_CONFIG[1];
+            const isFlying = Math.random() < cfg.flyingChance;
+
+            if (isFlying) {
+                // --- 空中飛行物 (第2關起出現) ---
+                const flyTypes = ['crow', 'bee', 'ufo'];
+                const fType = flyTypes[Math.floor(Math.random() * flyTypes.length)];
+
+                // 飛行高度分為兩種戰術層級：
+                // 'low' (低空)：貼近地面上方，玩家必須起跳才能越過
+                // 'high' (中高空)：頭頂上方，玩家留在地面跑反而安全，亂跳會撞上！
+                const altitudeMode = Math.random() < 0.62 ? 'low' : 'high';
+                const flyOffset = altitudeMode === 'low' ? 32 : 82;
+
+                let flyObs = {
+                    x: width + 50,
+                    type: fType,
+                    isFlying: true,
+                    altitudeMode: altitudeMode,
+                    baseY: 0,
+                    y: 0,
+                    width: fType === 'ufo' ? 52 : 44,
+                    height: 32,
+                    phase: Math.random() * Math.PI * 2,
+                    passed: false
+                };
+
+                flyObs.baseY = groundY - flyObs.height - flyOffset;
+                flyObs.y = flyObs.baseY;
+                obstacles.push(flyObs);
+                return;
+            }
+
+            // --- 地面障礙物 ---
+            const types = ['cactus', 'rock', 'crate', 'fence'];
+            if (currentLevel >= 3 && Math.random() < 0.35) {
+                types.push('double_cactus');
+            }
+            const type = types[Math.floor(Math.random() * types.length)];
+
+            let obs = {
+                x: width + 40,
+                type: type,
+                isFlying: false,
+                passed: false
+            };
+
+            switch (type) {
+                case 'cactus':
+                    obs.width = 34;
+                    obs.height = 52 + Math.random() * 10;
+                    break;
+                case 'double_cactus':
+                    obs.width = 58;
+                    obs.height = 50;
+                    break;
+                case 'rock':
+                    obs.width = 46;
+                    obs.height = 36;
+                    break;
+                case 'crate':
+                    obs.width = 44;
+                    obs.height = 44;
+                    break;
+                case 'fence':
+                    obs.width = 40;
+                    obs.height = 48;
+                    break;
+            }
+
+            obs.y = groundY - obs.height;
+            obstacles.push(obs);
+        }
+
+        function drawObstacle(obs) {
+            ctx.save();
+            const { x, y, width: w, height: h, type } = obs;
+
+            if (obs.isFlying) {
+                // 繪製空中飛行物
+                const cx = x + w / 2;
+                const cy = y + h / 2;
+                ctx.translate(cx, cy);
+
+                if (type === 'crow') {
+                    // --- 飛天黑烏鴉 ---
+                    const wingFlap = Math.sin(animTimer * 18 + obs.phase) * 11;
+
+                    // 後翅膀
+                    ctx.fillStyle = '#1e293b';
+                    ctx.beginPath();
+                    ctx.moveTo(-4, -2);
+                    ctx.quadraticCurveTo(6, -18 - wingFlap, 14, -4);
+                    ctx.fill();
+
+                    // 身體
+                    ctx.fillStyle = '#334155';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 2, 18, 11, -0.1, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 黃色尖嘴 (朝左飛行)
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.beginPath();
+                    ctx.moveTo(-16, 0);
+                    ctx.lineTo(-27, 4);
+                    ctx.lineTo(-16, 8);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // 銳利紅眼
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(-10, -1, 2.8, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 前翅膀拍動
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.moveTo(-2, 2);
+                    ctx.quadraticCurveTo(8, 16 + wingFlap, 18, 2);
+                    ctx.fill();
+
+                } else if (type === 'bee') {
+                    // --- 巨大嗡嗡蜂 ---
+                    const wingBuzz = Math.sin(animTimer * 35 + obs.phase) * 5;
+
+                    // 透明白翅膀
+                    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                    ctx.beginPath();
+                    ctx.ellipse(2, -12 + wingBuzz * 0.4, 9, 7, 0.3, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 黃色圓身體
+                    ctx.fillStyle = '#facc15';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 2, 17, 12, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 黑色條紋
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(-3, -9, 5, 22);
+                    ctx.fillRect(6, -8, 5, 20);
+
+                    // 尾刺 (朝右)
+                    ctx.beginPath();
+                    ctx.moveTo(16, 0);
+                    ctx.lineTo(24, 2);
+                    ctx.lineTo(16, 5);
+                    ctx.fill();
+
+                    // 生氣眼睛
+                    ctx.fillStyle = '#111827';
+                    ctx.beginPath();
+                    ctx.arc(-10, 0, 2.8, 0, Math.PI * 2);
+                    ctx.fill();
+
+                } else if (type === 'ufo') {
+                    // --- 迷你外星飛碟 ---
+                    ctx.rotate(Math.sin(animTimer * 6 + obs.phase) * 0.08);
+
+                    // 透明玻璃罩
+                    ctx.fillStyle = 'rgba(125, 211, 252, 0.75)';
+                    ctx.beginPath();
+                    ctx.arc(0, -4, 13, Math.PI, 0);
+                    ctx.fill();
+
+                    // 飛碟金屬碟盤
+                    ctx.fillStyle = '#a855f7';
+                    ctx.beginPath();
+                    ctx.ellipse(0, 2, 25, 8, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    // 閃爍霓虹燈點
+                    const blink = Math.floor(animTimer * 8) % 2 === 0;
+                    ctx.fillStyle = blink ? '#fde047' : '#f43f5e';
+                    [-14, 0, 14].forEach(lx => {
+                        ctx.beginPath();
+                        ctx.arc(lx, 2, 2.8, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+                }
+
+                ctx.restore();
+                return;
+            }
+
+            if (type === 'cactus' || type === 'double_cactus') {
+                const count = type === 'double_cactus' ? 2 : 1;
+                for (let i = 0; i < count; i++) {
+                    const cx = x + i * 28;
+                    const cw = 30;
+                    const ch = i === 1 ? h * 0.85 : h;
+                    const cy = groundY - ch;
+
+                    // 主幹
+                    ctx.fillStyle = '#16a34a';
+                    ctx.beginPath();
+                    ctx.roundRect(cx + 8, cy, 14, ch, [7, 7, 0, 0]);
+                    ctx.fill();
+
+                    // 左分支
+                    ctx.beginPath();
+                    ctx.roundRect(cx, cy + ch * 0.3, 10, 7, 4);
+                    ctx.roundRect(cx, cy + ch * 0.15, 7, ch * 0.2, 4);
+                    ctx.fill();
+
+                    // 右分支
+                    ctx.beginPath();
+                    ctx.roundRect(cx + 20, cy + ch * 0.4, 10, 7, 4);
+                    ctx.roundRect(cx + 23, cy + ch * 0.22, 7, ch * 0.23, 4);
+                    ctx.fill();
+
+                    // 仙人掌小花
+                    ctx.fillStyle = '#f43f5e';
+                    ctx.beginPath();
+                    ctx.arc(cx + 15, cy - 2, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else if (type === 'rock') {
+                // 圓潤大石頭
+                ctx.fillStyle = '#64748b';
+                ctx.beginPath();
+                ctx.moveTo(x, groundY);
+                ctx.quadraticCurveTo(x + 4, y, x + w * 0.45, y);
+                ctx.quadraticCurveTo(x + w, y + 4, x + w, groundY);
+                ctx.closePath();
+                ctx.fill();
+
+                // 石頭高光
+                ctx.fillStyle = '#94a3b8';
+                ctx.beginPath();
+                ctx.ellipse(x + w * 0.4, y + 10, 10, 5, -0.2, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (type === 'crate') {
+                // 木箱
+                ctx.fillStyle = '#b45309';
+                ctx.beginPath();
+                ctx.roundRect(x, y, w, h, 6);
+                ctx.fill();
+
+                ctx.strokeStyle = '#78350f';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(x + 3, y + 3, w - 6, h - 6);
+
+                // 對角木條
+                ctx.beginPath();
+                ctx.moveTo(x + 4, y + 4);
+                ctx.lineTo(x + w - 4, y + h - 4);
+                ctx.stroke();
+            } else if (type === 'fence') {
+                // 警告紅白柵欄
+                ctx.fillStyle = '#92400e';
+                ctx.fillRect(x + 5, y, 7, h);
+                ctx.fillRect(x + w - 12, y, 7, h);
+
+                // 橫槓
+                ctx.fillStyle = '#ef4444';
+                ctx.beginPath();
+                ctx.roundRect(x, y + 8, w, 12, 4);
+                ctx.roundRect(x, y + 26, w, 12, 4);
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(x + 10, y + 8, 8, 12);
+                ctx.fillRect(x + 24, y + 8, 8, 12);
+                ctx.fillRect(x + 10, y + 26, 8, 12);
+                ctx.fillRect(x + 24, y + 26, 8, 12);
+            }
+
+            ctx.restore();
+        }
+
+        /**
+         * ============================================================================
+         * 5. 背景與粒子特效 (藍天、白雲、山丘、草地跑道、彩帶)
+         * ============================================================================
+         */
+        function initEnvironment() {
+            clouds = [];
+            for (let i = 0; i < 5; i++) {
+                clouds.push({
+                    x: Math.random() * width,
+                    y: 35 + Math.random() * (groundY * 0.4),
+                    scale: 0.65 + Math.random() * 0.6,
+                    speed: 22 + Math.random() * 25
+                });
+            }
+
+            hills = [];
+            for (let i = 0; i < 4; i++) {
+                hills.push({
+                    x: i * 320,
+                    width: 280 + Math.random() * 120,
+                    height: 60 + Math.random() * 50,
+                    color: i % 2 === 0 ? '#86efac' : '#4ade80'
+                });
+            }
+        }
+
+        function spawnDustParticles(x, y) {
+            for (let i = 0; i < 7; i++) {
+                particles.push({
+                    x: x + Math.random() * 20,
+                    y: y,
+                    vx: -60 - Math.random() * 80,
+                    vy: -20 - Math.random() * 60,
+                    size: 4 + Math.random() * 5,
+                    color: '#fef08a',
+                    life: 0.45,
+                    maxLife: 0.45,
+                    type: 'dust'
+                });
+            }
+        }
+
+        function spawnConfetti() {
+            const colors = ['#f43f5e', '#3b82f6', '#eab308', '#22c55e', '#a855f7', '#ec4899'];
+            for (let i = 0; i < 90; i++) {
+                particles.push({
+                    x: width / 2 + (Math.random() - 0.5) * 200,
+                    y: height / 2,
+                    vx: (Math.random() - 0.5) * 650,
+                    vy: -250 - Math.random() * 450,
+                    size: 6 + Math.random() * 6,
+                    color: colors[Math.floor(Math.random() * colors.length)],
+                    life: 3.5,
+                    maxLife: 3.5,
+                    rotation: Math.random() * Math.PI * 2,
+                    vRot: (Math.random() - 0.5) * 10,
+                    type: 'confetti'
+                });
+            }
+        }
+
+        function drawBackground(dt, speed) {
+            const cfg = LEVEL_CONFIG[currentLevel] || LEVEL_CONFIG[1];
+
+            // 1. 漸層天空 (隨關卡微調色調)
+            const skyGrad = ctx.createLinearGradient(0, 0, 0, groundY);
+            skyGrad.addColorStop(0, cfg.skyTop);
+            skyGrad.addColorStop(1, cfg.skyBottom);
+            ctx.fillStyle = skyGrad;
+            ctx.fillRect(0, 0, width, groundY);
+
+            // 2. 太陽公公
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.arc(width - 90, 75, 34, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.3)';
+            ctx.beginPath();
+            ctx.arc(width - 90, 75, 46 + Math.sin(animTimer * 3) * 4, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 3. 飄動白雲
+            clouds.forEach(c => {
+                if (gameState === 'PLAYING') {
+                    c.x -= c.speed * dt;
+                    if (c.x < -120) c.x = width + 100;
+                }
+                ctx.save();
+                ctx.translate(c.x, c.y);
+                ctx.scale(c.scale, c.scale);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+                ctx.beginPath();
+                ctx.arc(0, 0, 24, 0, Math.PI * 2);
+                ctx.arc(22, -6, 28, 0, Math.PI * 2);
+                ctx.arc(46, 0, 22, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            // 4. 遠方小山丘 (視差滾動)
+            hills.forEach(h => {
+                if (gameState === 'PLAYING') {
+                    h.x -= speed * 0.22 * dt;
+                    if (h.x + h.width < 0) {
+                        h.x = width + 40;
+                    }
+                }
+                ctx.fillStyle = h.color;
+                ctx.beginPath();
+                ctx.moveTo(h.x, groundY);
+                ctx.quadraticCurveTo(h.x + h.width / 2, groundY - h.height * 1.6, h.x + h.width, groundY);
+                ctx.closePath();
+                ctx.fill();
+            });
+
+            // 5. 草地與泥土跑道
+            const groundHeight = height - groundY;
+            // 泥土底層
+            ctx.fillStyle = '#d97706';
+            ctx.fillRect(0, groundY, width, groundHeight);
+
+            // 綠色草皮頂層
+            ctx.fillStyle = '#22c55e';
+            ctx.fillRect(0, groundY, width, 16);
+
+            // 草皮亮邊
+            ctx.fillStyle = '#4ade80';
+            ctx.fillRect(0, groundY, width, 5);
+
+            // 跑道滾動紋理 (增加速度感)
+            if (gameState === 'PLAYING') {
+                groundOffset = (groundOffset + speed * dt) % 60;
+            }
+            ctx.fillStyle = '#b45309';
+            for (let gx = -groundOffset; gx < width; gx += 60) {
+                ctx.beginPath();
+                ctx.roundRect(gx + 10, groundY + 26, 22, 6, 3);
+                ctx.roundRect(gx + 38, groundY + 42, 14, 5, 2.5);
+                ctx.fill();
+            }
+        }
+
+        /**
+         * ============================================================================
+         * 6. 核心遊戲邏輯：跳躍、碰撞箱、關卡升級與勝利
+         * ============================================================================
+         */
+        function triggerJump() {
+            if (gameState !== 'PLAYING') return;
+            if (player.isGrounded) {
+                player.vy = player.jumpForce;
+                player.isGrounded = false;
+                player.isJumpHeld = true;
+                sound.playJump();
+                spawnDustParticles(player.x + 15, groundY);
+            }
+        }
+
+        function releaseJump() {
+            player.isJumpHeld = false;
+            // 若玩家提早放開按鍵且角色仍在上升，縮減上升速度實現「短按小跳」
+            if (!player.isGrounded && player.vy < -340) {
+                player.vy = -340;
+            }
+        }
+
+        // 寬容度高的圓角矩形碰撞判定
+        function checkCollision(p, obs) {
+            const padX = 11;
+            const padY = 9;
+            const pLeft = p.x + padX;
+            const pRight = p.x + p.width - padX;
+            const pTop = p.y + padY;
+            const pBottom = p.y + p.height - 4;
+
+            const oPad = obs.isFlying ? 7 : 6;
+            const oLeft = obs.x + oPad;
+            const oRight = obs.x + obs.width - oPad;
+            const oTop = obs.y + oPad;
+            const oBottom = obs.y + obs.height - (obs.isFlying ? 5 : 0);
+
+            return (
+                pRight > oLeft &&
+                pLeft < oRight &&
+                pBottom > oTop &&
+                pTop < oBottom
+            );
+        }
+
+        function showLevelBanner(lvl) {
+            const banner = document.getElementById('level-banner');
+            const bannerText = document.getElementById('banner-text');
+            const cfg = LEVEL_CONFIG[lvl] || LEVEL_CONFIG[1];
+            bannerText.textContent = cfg.banner;
+            banner.classList.remove('hidden', 'level-up-anim');
+            void banner.offsetWidth;
+            banner.classList.add('level-up-anim');
+        }
+
+        function updateHUD() {
+            document.getElementById('hud-score').textContent = score;
+            document.getElementById('hud-level').textContent = currentLevel;
+        }
+
+        function handleGameOver() {
+            gameState = 'GAMEOVER';
+            sound.playCrash();
+
+            // 儲存成績並更新排行榜
+            saveRecord(playerName, selectedAnimal, score, currentLevel, false);
+            renderLeaderboard('death-leaderboard-list', playerName);
+
+            // 畫面震動效果
+            wrapper.classList.remove('shake-effect');
+            void wrapper.offsetWidth;
+            wrapper.classList.add('shake-effect');
+
+            // 顯示結算資訊
+            document.getElementById('death-player-name').textContent = playerName;
+            document.getElementById('death-score').textContent = score;
+            document.getElementById('death-level').textContent = currentLevel;
+            document.getElementById('controls-hint').classList.add('hidden');
+
+            setTimeout(() => {
+                document.getElementById('gameover-screen').classList.remove('hidden');
+            }, 350);
+        }
+
+        function handleVictory() {
+            gameState = 'VICTORY';
+            sound.playVictory();
+            spawnConfetti();
+
+            // 儲存通關成績並更新排行榜
+            saveRecord(playerName, selectedAnimal, 500, 5, true);
+            renderLeaderboard('victory-leaderboard-list', playerName);
+
+            document.getElementById('victory-player-name').textContent = playerName;
+            document.getElementById('controls-hint').classList.add('hidden');
+
+            setTimeout(() => {
+                document.getElementById('victory-screen').classList.remove('hidden');
+            }, 400);
+        }
+
+        function startGame() {
+            // 驗證玩家是否填寫名字
+            const nameInput = document.getElementById('playerNameInput');
+            const errorMsg = document.getElementById('name-error-msg');
+            const trimmedName = nameInput.value.trim();
+
+            if (!trimmedName) {
+                errorMsg.classList.remove('hidden');
+                nameInput.classList.add('border-red-500', 'bg-red-50');
+                nameInput.focus();
+                return;
+            }
+
+            errorMsg.classList.add('hidden');
+            nameInput.classList.remove('border-red-500', 'bg-red-50');
+            playerName = trimmedName;
+
+            // 記住上次輸入的玩家名字
+            try {
+                localStorage.setItem(LAST_PLAYER_KEY, playerName);
+            } catch (e) {}
+
+            sound.init();
+            gameState = 'PLAYING';
+            score = 0;
+            currentLevel = 1;
+            obstacles = [];
+            particles = [];
+            nextSpawnTimer = 0.85;
+
+            player.y = groundY - player.height;
+            player.vy = 0;
+            player.isGrounded = true;
+            player.isJumpHeld = false;
+
+            // 更新 HUD 玩家名字與動物顯示
+            const info = ANIMALS[selectedAnimal];
+            document.getElementById('hud-animal-icon').textContent = info.icon;
+            document.getElementById('hud-player-name').textContent = playerName;
+            updateHUD();
+
+            // 切換 UI 畫面
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('gameover-screen').classList.add('hidden');
+            document.getElementById('victory-screen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('controls-hint').classList.remove('hidden');
+
+            showLevelBanner(1);
+        }
+
+        function returnToCharacterSelect() {
+            gameState = 'START';
+            obstacles = [];
+            particles = [];
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('controls-hint').classList.add('hidden');
+            document.getElementById('gameover-screen').classList.add('hidden');
+            document.getElementById('victory-screen').classList.add('hidden');
+            document.getElementById('start-screen').classList.remove('hidden');
+        }
+
+        /**
+         * ============================================================================
+         * 7. 主遊戲迴圈 (60 FPS 動畫與物理更新)
+         * ============================================================================
+         */
+        function gameLoop(timestamp) {
+            if (!lastTime) lastTime = timestamp;
+            const dt = Math.min((timestamp - lastTime) / 1000, 0.05); // 限制最大 dt 防止切分頁暴衝
+            lastTime = timestamp;
+            animTimer += dt;
+
+            const cfg = LEVEL_CONFIG[currentLevel] || LEVEL_CONFIG[1];
+            const currentSpeed = cfg.speed;
+
+            // 清除畫布並繪製背景
+            ctx.clearRect(0, 0, width, height);
+            drawBackground(dt, currentSpeed);
+
+            if (gameState === 'PLAYING') {
+                // 1. 玩家重力與跳躍更新
+                if (!player.isGrounded) {
+                    player.vy += player.gravity * dt;
+                    player.y += player.vy * dt;
+
+                    if (player.y >= groundY - player.height) {
+                        player.y = groundY - player.height;
+                        player.vy = 0;
+                        player.isGrounded = true;
+                        spawnDustParticles(player.x + 15, groundY);
+                    }
+                }
+
+                // 2. 障礙物生成計時
+                nextSpawnTimer -= dt;
+                if (nextSpawnTimer <= 0) {
+                    spawnObstacle();
+                    const intervalMs = cfg.minSpawn + Math.random() * (cfg.maxSpawn - cfg.minSpawn);
+                    nextSpawnTimer = intervalMs / 1000;
+                }
+
+                // 3. 更新與繪製所有障礙物
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const obs = obstacles[i];
+                    obs.x -= currentSpeed * dt;
+
+                    // 空中飛行物上下波浪浮動動畫
+                    if (obs.isFlying) {
+                        const waveAmp = obs.altitudeMode === 'low' ? 6 : 10;
+                        obs.y = obs.baseY + Math.sin(animTimer * 6 + obs.phase) * waveAmp;
+                    }
+
+                    drawObstacle(obs);
+
+                    // 碰撞檢測
+                    if (checkCollision(player, obs)) {
+                        handleGameOver();
+                        break;
+                    }
+
+                    // 成功跳過得分 (+10分)
+                    if (!obs.passed && obs.x + obs.width < player.x) {
+                        obs.passed = true;
+                        score += 10;
+                        sound.playScore();
+                        updateHUD();
+
+                        // 檢查是否達到 500 分通關！
+                        if (score >= 500) {
+                            score = 500;
+                            updateHUD();
+                            handleVictory();
+                            break;
+                        }
+
+                        // 每 100 分晉級下一關 (100->2關, 200->3關, 300->4關, 400->5關)
+                        const calculatedLevel = Math.min(5, Math.floor(score / 100) + 1);
+                        if (calculatedLevel > currentLevel) {
+                            currentLevel = calculatedLevel;
+                            updateHUD();
+                            sound.playLevelUp();
+                            showLevelBanner(currentLevel);
+                        }
+                    }
+
+                    // 移除離開畫面的障礙物
+                    if (obs.x + obs.width < -50) {
+                        obstacles.splice(i, 1);
+                    }
+                }
+            } else {
+                // 非遊玩狀態仍繪製場上障礙物（靜止畫面）
+                obstacles.forEach(obs => drawObstacle(obs));
+            }
+
+            // 4. 繪製主角動物
+            if (gameState !== 'START') {
+                drawAnimal(
+                    ctx,
+                    selectedAnimal,
+                    player.x,
+                    player.y,
+                    player.width,
+                    player.height,
+                    animTimer,
+                    !player.isGrounded,
+                    gameState === 'GAMEOVER'
+                );
+            }
+
+            // 5. 更新與繪製粒子特效 (塵土 & 勝利彩帶)
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.life -= dt;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+
+                if (p.type === 'confetti') {
+                    p.vy += 650 * dt; // 彩帶重力
+                    p.rotation += p.vRot * dt;
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate(p.rotation);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+                    ctx.restore();
+                } else {
+                    ctx.fillStyle = p.color;
+                    ctx.globalAlpha = p.life / p.maxLife;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.globalAlpha = 1.0;
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        /**
+         * ============================================================================
+         * 8. 響應式畫布調整與事件監聽器
+         * ============================================================================
+         */
+        function resizeCanvas() {
+            const rect = wrapper.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            width = rect.width;
+            height = rect.height;
+
+            canvas.width = width * dpr;
+            canvas.height = height * dpr;
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            // 地面高度固定在底部上方 18% 處
+            groundY = Math.floor(height * 0.82);
+            player.x = Math.max(55, Math.min(110, width * 0.14));
+
+            if (player.isGrounded || gameState === 'START') {
+                player.y = groundY - player.height;
+            }
+            obstacles.forEach(obs => {
+                if (obs.isFlying) {
+                    const flyOffset = obs.altitudeMode === 'low' ? 32 : 82;
+                    obs.baseY = groundY - obs.height - flyOffset;
+                    obs.y = obs.baseY;
+                } else {
+                    obs.y = groundY - obs.height;
+                }
+            });
+        }
+
+        // 角色選擇按鈕綁定
+        document.querySelectorAll('.char-card').forEach(card => {
+            card.addEventListener('click', () => {
+                document.querySelectorAll('.char-card').forEach(c => c.classList.remove('selected'));
+                card.classList.add('selected');
+                selectedAnimal = card.dataset.animal;
+                sound.playScore();
+            });
+        });
+
+        // 名字輸入框即時清除錯誤提示與 Enter 鍵開始
+        const playerNameInput = document.getElementById('playerNameInput');
+        playerNameInput.addEventListener('input', () => {
+            if (playerNameInput.value.trim()) {
+                document.getElementById('name-error-msg').classList.add('hidden');
+                playerNameInput.classList.remove('border-red-500', 'bg-red-50');
+            }
+        });
+        playerNameInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                startGame();
+            }
+        });
+
+        // 首頁英雄榜彈窗開關
+        const startLbModal = document.getElementById('start-leaderboard-modal');
+        document.getElementById('openStartLeaderboardBtn').addEventListener('click', () => {
+            renderLeaderboard('start-leaderboard-list', playerNameInput.value.trim());
+            startLbModal.classList.remove('hidden');
+        });
+        document.getElementById('closeStartLeaderboardBtn').addEventListener('click', () => {
+            startLbModal.classList.add('hidden');
+        });
+        document.getElementById('closeStartLeaderboardBottomBtn').addEventListener('click', () => {
+            startLbModal.classList.add('hidden');
+        });
+
+        // 開始、重玩、換角按鈕綁定
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('retryBtn').addEventListener('click', startGame);
+        document.getElementById('playAgainBtn').addEventListener('click', startGame);
+        document.getElementById('changeCharDeathBtn').addEventListener('click', returnToCharacterSelect);
+        document.getElementById('changeCharWinBtn').addEventListener('click', returnToCharacterSelect);
+
+        // 靜音切換按鈕
+        const soundBtn = document.getElementById('soundToggleBtn');
+        soundBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isMuted = sound.toggleMute();
+            soundBtn.textContent = isMuted ? '🔇' : '🔊';
+        });
+
+        // 鍵盤空白鍵 / 上方向鍵跳躍（支援長按大跳、短按小跳）
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp') {
+                if (gameState === 'PLAYING') {
+                    e.preventDefault();
+                    if (!e.repeat) {
+                        triggerJump();
+                    }
+                }
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'Space' || e.code === 'ArrowUp') {
+                if (gameState === 'PLAYING') {
+                    releaseJump();
+                }
+            }
+        });
+
+        // 畫布點擊 / 觸碰跳躍 (支援手機與滑鼠大小跳)
+        canvas.addEventListener('pointerdown', (e) => {
+            if (gameState === 'PLAYING') {
+                e.preventDefault();
+                triggerJump();
+            }
+        });
+        canvas.addEventListener('pointerup', () => {
+            if (gameState === 'PLAYING') {
+                releaseJump();
+            }
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        // 視窗載入完成後初始化並啟動遊戲迴圈
+        window.onload = function () {
+            // 自動帶入上次登入的玩家名字
+            try {
+                const savedName = localStorage.getItem(LAST_PLAYER_KEY);
+                if (savedName) {
+                    playerNameInput.value = savedName;
+                }
+            } catch (e) {}
+
+            resizeCanvas();
+            initEnvironment();
+            renderCharacterPreviews();
+            requestAnimationFrame(gameLoop);
+        };
+    </script>
+</body>
+</html>
